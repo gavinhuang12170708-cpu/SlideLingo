@@ -633,3 +633,127 @@ main.wide {
     flex-wrap: wrap;
   }
 }
+#link {
+  border: 1px solid #41484a;
+  padding: 0 15px;
+  height: 39px;
+}
+#links {
+  width: min(530px, 96vw);
+}
+#url {
+  width: 100%;
+  padding: 14px;
+  border-radius: 8px;
+  background: #101214;
+  color: white;
+  border: 1px solid #424948;
+  font: inherit;
+}
+#directOption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #b7c2be;
+  margin-top: 12px;
+}
+#direct {
+  accent-color: var(--mint);
+}
+#guide {
+  font-size: 14px;
+  min-height: 48px;
+  line-height: 1.7;
+}
+#online {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  color: #abb9b5;
+  font-size: 13px;
+}
+#online a {
+  color: var(--mint);
+  text-decoration: none;
+  white-space: nowrap;
+}
+#share,
+#stop {
+  background: #295244;
+  color: #c2ffe8;
+}
+#stop {
+  background: #543634;
+  color: #ffd0cb;
+}
+#embed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 20;
+  border: 0;
+}
+#player.sharing .controls {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 30;
+  background: #101214cc;
+  border-radius: 8px;
+  padding: 2px;
+}
+#player {
+  position: relative;
+}
+.sharing .controls #seek,
+.sharing .controls .row > *:not(#full) {
+  display: none;
+}
+@media (max-width: 700px) {
+  header {
+    gap: 8px;
+  }
+  #link,
+  #open {
+    font-size: 13px;
+    padding: 0 8px;
+  }
+  #local {
+    display: none;
+  }
+  #link svg {
+    display: none;
+  }
+  #links .row {
+    flex-wrap: wrap;
+  }
+  #links .row button {
+    padding: 0 7px;
+  }
+}
+
+#sitePrompt {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: radial-gradient(ellipse at center, #1c302d, #141919 78%);
+  padding: 20px;
+  text-align: center;
+  cursor: default;
+}
+#sitePrompt small {
+  color: var(--muted);
+}
+@media (max-width: 590px) {
+  #sitePrompt p,
+  #sitePrompt small {
+    font-size: 12px;
+  }
+}

@@ -6,6 +6,7 @@ const video = $("video"),
   list = $("#list"),
   title = $("#title");
 const paths = {
+  link: "M10 14l4-4m-6 2-2 2a4 4 0 0 0 6 6l3-3m1-5 2-2a4 4 0 0 0-6-6L9 7",
   folder: "M3 19V5h7l2 3h9v11Z M3 11h18",
   panel: "M3 4h18v16H3z M15 4v16",
   play: "M6 4l13 8-13 8Z",
@@ -118,6 +119,7 @@ function colors(ctx, b) {
       : "#f5f7fa";
 }
 async function scan(force = false) {
+  if (source === "site" || source === "youtube") return;
   if (video.readyState < 2 || video.seeking || !video.videoWidth) return;
   if (busy) {
     if (force) queued = true;
@@ -152,6 +154,7 @@ async function scan(force = false) {
     const res = await fetch("/scan", {
       method: "POST",
       body: blob,
+      headers: source === "share" ? { "X-Private-Frame": "1" } : {},
       signal: AbortSignal.timeout(30000),
     });
     if (!res.ok) throw Error("scan");
@@ -258,7 +261,7 @@ function renderList() {
   list.replaceChildren();
   $("#count").textContent = marks.length;
   $("#save").classList.toggle("on", markIndex() >= 0);
-  $("#save").disabled = !blocks.length;
+  $("#save").disabled = source === "share" || !blocks.length;
   $("#read").classList.toggle("active", tab === "read");
   $("#saved").classList.toggle("active", tab === "saved");
   const items = tab === "read" ? blocks : marks;
@@ -409,8 +412,200 @@ function autoSub() {
   waitingForLibrary = !sub;
   if (sub) loadSub(sub);
 }
-function loadVideo(src, name, at = 0) {
+let source = "local",
+  shareStream = null,
+  requested = 0;
+const online = $("#online"),
+  embed = $("#embed"),
+  linkDialog = $("#links");
+function switchSource(next) {
+  requested++;
+  source = next;
+  $("#sitePrompt").hidden = next !== "site";
+  $("#saved").hidden =
+    next === "site" || next === "share" || next === "youtube";
+  $("#save").hidden = $("#saved").hidden;
+  if (next === "local") $("#outside").removeAttribute("href");
+  if (shareStream) {
+    shareStream.getTracks().forEach((t) => t.stop());
+    shareStream = null;
+  }
+  embed.hidden = true;
+  embed.removeAttribute("src");
+  video.pause();
+  video.srcObject = null;
+  video.removeAttribute("src");
+  video.removeAttribute("crossorigin");
+  video.load();
   if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = "";
+  currentName = "";
+  waitingForLibrary = false;
+  subRequest++;
+  cues = [];
+  marks = [];
+  key = "";
+  tab = "read";
+  start = 0;
+  $("#caption").textContent = "";
+  video.muted = false;
+  icon($("#sound"), "volume");
+  online.hidden = next === "local";
+  $("#outside").hidden = next === "local" || next === "share";
+  $("#share").hidden = next === "share";
+  $("#stop").hidden = next !== "share";
+  $(".controls").hidden = next === "site" || next === "youtube";
+  $("#player").classList.toggle("sharing", next === "share");
+  $("#blank").hidden = true;
+  $("#again").disabled = next === "site" || next === "youtube";
+  invalidate();
+}
+function describe() {
+  let message =
+    "支持允许跨域的 HTTPS 视频直链。视频网站请在原站播放，再共享对应的浏览器标签页。";
+  $("#go").textContent = "打开";
+  if ($("#url").value.trim()) {
+    try {
+      const x = parseLink($("#url").value, $("#direct").checked);
+      if (x.kind === "youtube") {
+        message =
+          "使用 YouTube 官方播放器。翻译画面时请在原站另开标签页，再回来选择共享。";
+        $("#go").textContent = "嵌入播放";
+      } else if (x.kind === "media") {
+        message = "浏览器直接读取视频。若来源限制跨域访问，可改用标签页共享。";
+        $("#go").textContent = "载入视频";
+      } else {
+        message =
+          "将在新标签页打开 " +
+          x.label +
+          "。开始播放后返回这里，选择共享该标签页。受保护的画面可能为黑屏。";
+        $("#go").textContent = "打开原站 ↗";
+      }
+    } catch {
+      message = "请输入完整的 HTTPS 视频网址。";
+    }
+  }
+  $("#guide").textContent = message;
+}
+function showLink(value = "") {
+  $("#url").value = value;
+  $("#direct").checked = false;
+  describe();
+  linkDialog.showModal();
+  $("#url").focus();
+}
+$("#link").onclick = () => showLink();
+$("#url").oninput = $("#direct").onchange = describe;
+$("#cancelLink").onclick = () => linkDialog.close();
+document.addEventListener("paste", (ev) => {
+  if ($("dialog[open]") || ev.target.matches("input,textarea")) return;
+  const raw = ev.clipboardData?.getData("text/plain").trim();
+  if (/^https:\/\/\S+$/i.test(raw)) {
+    ev.preventDefault();
+    showLink(raw);
+  }
+});
+$("#linkForm").onsubmit = (ev) => {
+  ev.preventDefault();
+  let x;
+  try {
+    x = parseLink($("#url").value, $("#direct").checked);
+  } catch {
+    $("#guide").textContent = "无法识别，请检查 HTTPS 地址和视频编号。";
+    return;
+  }
+  linkDialog.close();
+  $("#url").value = "";
+  $("#outside").href = x.url;
+  if (x.kind === "media") {
+    loadVideo(x.url, x.label, 0, true);
+    $("#onlineMsg").textContent = "视频直链 · 在本机识别";
+    return;
+  }
+  switchSource(x.kind);
+  title.textContent = x.label;
+  if (x.embed) {
+    embed.src = x.embed;
+    embed.hidden = false;
+    $("#onlineMsg").textContent = "如需翻译或无法嵌入，请先点「原站播放」。";
+  } else {
+    window.open(x.url, "_blank", "noopener,noreferrer");
+    $("#onlineMsg").textContent = "在原站开始播放后，选择对应标签页。";
+  }
+  statusText("网站播放器不能直接读取画面。请仅共享视频所在的标签页。");
+  list.replaceChildren();
+  const tip = document.createElement("p");
+  tip.className = "empty";
+  tip.textContent =
+    "共享视频标签页后，这里会显示画面译文。网站的字幕、音量和进度由原站控制。";
+  list.append(tip);
+};
+function stopShare() {
+  switchSource("local");
+  $("#blank").hidden = false;
+  title.textContent = "视频工作台";
+  statusText("已停止共享");
+}
+async function shareVideo() {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    const msg = "此浏览器不支持共享标签页。请用桌面版 Chrome 打开映译。";
+    if (linkDialog.open) $("#guide").textContent = msg;
+    else $("#onlineMsg").textContent = msg;
+    return;
+  }
+  const id = ++requested;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: "browser", frameRate: { ideal: 24, max: 30 } },
+      audio: false,
+      selfBrowserSurface: "exclude",
+      monitorTypeSurfaces: "exclude",
+      surfaceSwitching: "exclude",
+    });
+    const track = stream.getVideoTracks()[0];
+    if (id !== requested) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    if (track.getSettings().displaySurface !== "browser") {
+      stream.getTracks().forEach((t) => t.stop());
+      const msg =
+        "为保护隐私，仅支持选择浏览器标签页。请在 Chrome 中选择视频所在标签页。";
+      if (linkDialog.open) $("#guide").textContent = msg;
+      else $("#onlineMsg").textContent = msg;
+      return;
+    }
+    linkDialog.close();
+    switchSource("share");
+    shareStream = stream;
+    track.onended = () => {
+      if (shareStream === stream) stopShare();
+    };
+    title.textContent = "网页画面翻译";
+    $("#onlineMsg").textContent =
+      "正在共享标签页 · 请在原站控制播放。黑屏可能是受保护的内容。";
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+  } catch {
+    if (stream && stream === shareStream) stopShare();
+    const msg = "未开始共享。请允许浏览器共享，并选择播放视频的标签页。";
+    if (linkDialog.open) $("#guide").textContent = msg;
+    else $("#onlineMsg").textContent = msg;
+  }
+}
+$("#shareSite").onclick =
+  $("#share").onclick =
+  $("#shareNow").onclick =
+    shareVideo;
+$("#stop").onclick = stopShare;
+window.addEventListener("pagehide", () => {
+  if (shareStream) stopShare();
+});
+function loadVideo(src, name, at = 0, remote = false) {
+  switchSource(remote ? "media" : "local");
+  if (remote) video.crossOrigin = "anonymous";
   fileURL = src.startsWith("blob:") ? src : "";
   start = at;
   currentName = name;
@@ -458,6 +653,11 @@ document.ondrop = (e) => {
   openFiles([...e.dataTransfer.files]);
 };
 video.onloadedmetadata = () => {
+  if (source === "share") {
+    key = "sl-sharing";
+    renderList();
+    return;
+  }
   key = "sl-notes:" + title.textContent + ":" + video.duration;
   marks = savedJSON(key, []);
   $("#seek").max = video.duration;
@@ -468,6 +668,12 @@ video.onloadedmetadata = () => {
 };
 video.onloadeddata = () => scan();
 video.onerror = () => {
+  if (source === "media") {
+    $("#onlineMsg").textContent =
+      "直链不可用或未授权跨域。请在原站打开后共享标签页。";
+    statusText("未能载入此直链");
+    return;
+  }
   $("#blank").hidden = false;
   statusText("当前浏览器无法播放，请换用 H.264 编码的 MP4");
 };
@@ -482,6 +688,7 @@ video.onpause = () => {
   scan();
 };
 function toggle() {
+  if (source === "share" || source === "site" || source === "youtube") return;
   if (!video.src) return $("#file").click();
   if (video.paused) video.play().catch(() => statusText("无法播放此视频"));
   else video.pause();
@@ -543,6 +750,7 @@ document.querySelectorAll("[data-mode]").forEach(
     }),
 );
 function progress() {
+  if (source === "share") return;
   const now = video.currentTime;
   $("#time").innerHTML =
     format(now) + " <em>/ " + format(video.duration) + "</em>";
@@ -603,7 +811,7 @@ document.addEventListener("click", (e) => {
 });
 document.onkeydown = (e) => {
   if (
-    $("#edit").open ||
+    $("dialog[open]") ||
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
@@ -633,7 +841,8 @@ fetch("/config")
   .then((r) => r.json())
   .then((c) => {
     library = c.subtitles || [];
-    if (c.src && !video.src) loadVideo(c.src, c.name, c.at);
+    if (c.src && !video.src && source === "local" && requested === 0)
+      loadVideo(c.src, c.name, c.at);
     else if (currentName && waitingForLibrary) autoSub();
   })
   .catch(() => statusText("请重新启动本地服务"));

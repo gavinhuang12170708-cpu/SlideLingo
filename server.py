@@ -12,7 +12,12 @@ import webbrowser
 from engine import Engine
 
 WEB = Path(__file__).with_name("web")
-ASSETS = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
+ASSETS = {
+    "/links.js": "links.js",
+    "/": "index.html",
+    "/app.js": "app.js",
+    "/style.css": "style.css",
+}
 
 
 def byte_range(header, length):
@@ -74,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https:; frame-src https://www.youtube.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
         )
         super().end_headers()
 
@@ -140,7 +145,10 @@ class Handler(BaseHTTPRequestHandler):
         if not length.isdigit() or not 1 <= int(length) <= 4000000:
             return self.send_error(413)
         try:
-            result = self.server.engine.scan(self.rfile.read(int(length)))
+            result = self.server.engine.scan(
+                self.rfile.read(int(length)),
+                cache=self.headers.get("X-Private-Frame") != "1",
+            )
         except Exception as err:
             print("OCR error", type(err).__name__, flush=True)
             return self.send_error(422)

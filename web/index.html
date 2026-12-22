@@ -6,6 +6,7 @@
     <title>映译 · SlideLingo</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/links.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -27,6 +28,7 @@
       </div>
       <div class="spacer"></div>
       <span id="local"><i></i> 本机处理</span>
+      <button id="link" data-icon="link">打开链接</button>
       <button id="open" class="primary" data-icon="folder">打开视频</button>
       <input hidden id="file" type="file" accept="video/*,.m4v,.srt" multiple />
     </header>
@@ -43,9 +45,22 @@
         </div>
         <div id="player">
           <div id="screen">
+            <iframe
+              hidden
+              id="embed"
+              allow="fullscreen; picture-in-picture; encrypted-media"
+              allowfullscreen
+              title="YouTube 官方播放器"
+              referrerpolicy="strict-origin-when-cross-origin"
+            ></iframe>
             <video playsinline preload="auto"></video>
             <div id="layer"></div>
             <div id="caption"></div>
+            <div id="sitePrompt" hidden>
+              <button id="shareSite" class="primary">选择视频标签页</button>
+              <p>在原站播放视频后，回来选择对应标签页。</p>
+              <small>仅识别所选标签页的画面，不采集音频。</small>
+            </div>
             <div id="blank">
               <button data-icon="folder" id="pick">选择本地视频</button>
               <p>或将视频拖到这里</p>
@@ -113,6 +128,15 @@
             </div>
           </div>
         </div>
+        <div id="online" hidden>
+          <span id="onlineMsg"></span>
+          <div class="spacer"></div>
+          <a id="outside" target="_blank" rel="noopener noreferrer"
+            >原站播放 ↗</a
+          >
+          <button id="share">共享视频标签页</button>
+          <button id="stop" hidden>停止共享</button>
+        </div>
         <div class="toolbar">
           <div class="modes" aria-label="翻译方式">
             <button data-mode="hover" data-icon="translate" aria-pressed="true">
@@ -151,6 +175,33 @@
         <div id="list"></div>
       </aside>
     </main>
+    <dialog id="links">
+      <form id="linkForm">
+        <h2>打开视频链接</h2>
+        <input
+          type="url"
+          id="url"
+          aria-label="视频链接"
+          placeholder="粘贴 YouTube、爱奇艺或视频直链"
+          autocomplete="off"
+          required
+        />
+        <label id="directOption"
+          ><input type="checkbox" id="direct" />
+          将无扩展名的网址作为视频直链</label
+        >
+        <p id="guide" role="status">
+          支持允许跨域的 HTTPS
+          视频直链。视频网站可在原站播放并共享对应标签页，翻译画面中的英文。
+        </p>
+        <div class="row">
+          <button type="button" id="cancelLink">取消</button>
+          <div class="spacer"></div>
+          <button type="button" id="shareNow">共享已有标签页</button
+          ><button class="primary" id="go">打开</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="edit">
       <form method="dialog">
         <h2>修订译文</h2>

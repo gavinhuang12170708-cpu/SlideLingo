@@ -94,7 +94,7 @@ class Engine:
             self.lex.update(json.loads(custom.read_text()))
         self.version = VERSION.encode() + json.dumps(self.lex).encode()
 
-    def scan(self, image):
+    def scan(self, image, *, cache=True):
         with LOCK:
             key = hashlib.sha256(self.version + image).hexdigest()
             hit = self.db.execute(
@@ -131,6 +131,8 @@ class Engine:
                     )
                     box["zh"] = s or box["text"]
             blocks = [b for b in blocks if b["zh"].lower() != b["text"].lower()]
+            if not cache:
+                return blocks
             with self.db:
                 self.db.execute(
                     "INSERT OR REPLACE INTO cache VALUES (?,?)",
