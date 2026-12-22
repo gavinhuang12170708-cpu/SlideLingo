@@ -1,6 +1,6 @@
 [project]
 name = "slidelingo-local"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline English slide translation for local videos on macOS"
 requires-python = ">=3.12,<3.13"
 dependencies = ["ctranslate2==4.9.4", "sentencepiece==0.2.3", "opencc-python-reimplemented==0.1.7"]

@@ -29,6 +29,36 @@ def byte_range(header, length):
     return start, end
 
 
+def subtitle_files(movie, library):
+    """Expose only indexed SRT files, never a path from an HTTP request."""
+    files = {}
+    if library.is_dir():
+        for path in library.iterdir():
+            if (
+                path.suffix.lower() == ".srt"
+                and path.is_file()
+                and not path.is_symlink()
+            ):
+                files[path.name] = path
+    if movie:
+        for suffix in (
+            ".zh.srt",
+            ".zh-CN.srt",
+            ".zh-cn.srt",
+            ".chs.srt",
+            ".srt",
+            ".en.srt",
+        ):
+            path = movie.with_suffix(suffix)
+            if path.is_file() and not path.is_symlink():
+                files[path.name] = path
+    return {
+        "/subtitles/" + secrets.token_hex(16): p
+        for p in files.values()
+        if p.stat().st_size <= 8000000
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -63,6 +93,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(self.server.config)
         if self.path in ASSETS:
             path = WEB / ASSETS[self.path]
+        elif self.path in self.server.subtitles:
+            path = self.server.subtitles[self.path]
         elif self.server.movie and self.path == self.server.config["src"]:
             path = self.server.movie
         else:
@@ -138,6 +170,10 @@ def main():
         app.config = dict(
             src="/media/" + secrets.token_hex(16), name=app.movie.name, at=args.at
         )
+    app.subtitles = subtitle_files(app.movie, WEB.parent / ".local" / "subtitles")
+    app.config["subtitles"] = [
+        {"name": path.name, "url": url} for url, path in app.subtitles.items()
+    ]
     url = "http://" + app.host
     print(f"映译 SlideLingo  {url}  按 Control-C 停止", flush=True)
     if not args.no_open:

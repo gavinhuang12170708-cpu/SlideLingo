@@ -55,7 +55,7 @@ function persist(key, val) {
 }
 const fixes = new Map(savedJSON("sl-fixes", []));
 const translate = (b) => fixes.get(b.text) || b.zh;
-let mode = "cover",
+let mode = "hover",
   tab = "read",
   blocks = [],
   marks = [],
@@ -200,7 +200,8 @@ function overlay() {
   blocks.forEach((b, i) => {
     const e = document.createElement("button");
     e.className = "chip " + mode;
-    e.title = b.text;
+    if (mode !== "hover") e.title = b.text;
+    else e.setAttribute("aria-label", b.text + " · " + translate(b));
     e.textContent = translate(b);
     const left = Math.max(0, b.x * W - 2),
       width = Math.min(W - left, b.w * W + 5);
@@ -382,10 +383,40 @@ $("#export").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+let library = [],
+  available = [],
+  subRequest = 0,
+  currentName = "",
+  waitingForLibrary = false;
+function matchedSubtitle(name, files) {
+  const normalized = (t) => t.normalize("NFC").toLowerCase();
+  const base = normalized(name.replace(/\.[^.]+$/, ""));
+  for (const suffix of [
+    ".zh.srt",
+    ".zh-cn.srt",
+    ".zh-hans.srt",
+    ".chs.srt",
+    ".cn.srt",
+    ".srt",
+    ".en.srt",
+  ]) {
+    const file = files.find((f) => normalized(f.name) === base + suffix);
+    if (file) return file;
+  }
+}
+function autoSub() {
+  const sub = matchedSubtitle(currentName, [...available, ...library]);
+  waitingForLibrary = !sub;
+  if (sub) loadSub(sub);
+}
 function loadVideo(src, name, at = 0) {
   if (fileURL) URL.revokeObjectURL(fileURL);
   fileURL = src.startsWith("blob:") ? src : "";
   start = at;
+  currentName = name;
+  subRequest++;
+  $("#cc").title = "载入 SRT 字幕";
+  $("#cc").setAttribute("aria-pressed", "false");
   title.textContent = name.replace(/\.[^.]+$/, "");
   document.title = title.textContent + " · 映译";
   key = "";
@@ -398,25 +429,33 @@ function loadVideo(src, name, at = 0) {
   invalidate();
   statusText("正在载入视频…");
   video.src = src;
+  autoSub();
 }
-function openFile(file) {
-  if (file) loadVideo(URL.createObjectURL(file), file.name);
+function openFiles(files) {
+  const movie = files.find(
+    (f) => f.type.startsWith("video/") || /\.(mp4|m4v|mov|webm)$/i.test(f.name),
+  );
+  const subs = files.filter((f) => /\.srt$/i.test(f.name));
+  available = [
+    ...subs,
+    ...available.filter((old) => !subs.some((f) => f.name === old.name)),
+  ];
+  if (movie) loadVideo(URL.createObjectURL(movie), movie.name);
+  else if (subs.length === 1 && currentName) loadSub(subs[0]);
+  else if (subs.length) {
+    statusText("已加入 " + subs.length + " 个字幕文件，按片名自动匹配");
+    if (currentName) autoSub();
+  }
 }
 $("#open").onclick = $("#pick").onclick = () => $("#file").click();
-$("#file").onchange = (e) => {
-  openFile(e.target.files[0]);
+$("#file").onchange = $("#subtitle").onchange = (e) => {
+  openFiles([...e.target.files]);
   e.target.value = "";
 };
 document.ondragover = (e) => e.preventDefault();
 document.ondrop = (e) => {
   e.preventDefault();
-  const files = [...e.dataTransfer.files];
-  const movie = files.find(
-    (f) => f.type.startsWith("video/") || /\.(mp4|m4v|mov|webm)$/i.test(f.name),
-  );
-  if (movie) openFile(movie);
-  const sub = files.find((f) => /\.srt$/i.test(f.name));
-  if (sub) loadSub(sub);
+  openFiles([...e.dataTransfer.files]);
 };
 video.onloadedmetadata = () => {
   key = "sl-notes:" + title.textContent + ":" + video.duration;
@@ -490,6 +529,12 @@ document.querySelectorAll("[data-mode]").forEach(
   (b) =>
     (b.onclick = () => {
       mode = b.dataset.mode;
+      $(".hint").textContent = {
+        hover: "移到英文上看中文 · Shift 原画",
+        cover: "移到中文上看英文 · Shift 原画",
+        note: "移到编号上看中文 · Shift 原画",
+        off: "原画模式",
+      }[mode];
       document
         .querySelectorAll("[data-mode]")
         .forEach((el) => el.setAttribute("aria-pressed", String(el === b)));
@@ -514,7 +559,18 @@ video.ontimeupdate = progress;
 async function loadSub(file) {
   const parse = (t) =>
     t.split(":").reduce((n, s) => n * 60 + Number(s.replace(",", ".")), 0);
-  const txt = (await file.text()).replace(/\r/g, "");
+  waitingForLibrary = false;
+  const id = ++subRequest;
+  let txt;
+  try {
+    const source = file.url ? await fetch(file.url) : file;
+    if (file.url && !source.ok) throw Error();
+    txt = (await source.text()).replace(/\r/g, "");
+  } catch {
+    if (id === subRequest) statusText("无法读取字幕，请重新选择 SRT 文件");
+    return;
+  }
+  if (id !== subRequest) return;
   cues = [
     ...txt.matchAll(/([\d:.,]+) --> ([\d:.,]+).*\n([\s\S]*?)(?=\n\s*\n|$)/g),
   ].map((m) => ({
@@ -523,6 +579,10 @@ async function loadSub(file) {
     text: m[3].replace(/<[^>]*>/g, ""),
   }));
   captions = true;
+  $("#cc").title = cues.length
+    ? file.name + " · 点击开关字幕，Shift + 点击更换"
+    : "载入 SRT 字幕";
+  $("#cc").setAttribute("aria-pressed", String(!!cues.length));
   $("#cc").classList.toggle("on", !!cues.length);
   progress();
   statusText(
@@ -531,13 +591,10 @@ async function loadSub(file) {
       : "无法解析，请使用 UTF-8 SRT 字幕",
   );
 }
-$("#subtitle").onchange = (e) => {
-  if (e.target.files[0]) loadSub(e.target.files[0]);
-  e.target.value = "";
-};
 $("#cc").onclick = (e) => {
   if (!cues.length || e.shiftKey) return $("#subtitle").click();
   captions = !captions;
+  $("#cc").setAttribute("aria-pressed", String(captions));
   $("#cc").classList.toggle("on", captions);
   progress();
 };
@@ -575,6 +632,8 @@ renderList();
 fetch("/config")
   .then((r) => r.json())
   .then((c) => {
+    library = c.subtitles || [];
     if (c.src && !video.src) loadVideo(c.src, c.name, c.at);
+    else if (currentName && waitingForLibrary) autoSub();
   })
   .catch(() => statusText("请重新启动本地服务"));

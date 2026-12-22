@@ -28,7 +28,7 @@
       <div class="spacer"></div>
       <span id="local"><i></i> 本机处理</span>
       <button id="open" class="primary" data-icon="folder">打开视频</button>
-      <input hidden id="file" type="file" accept="video/*,.m4v" />
+      <input hidden id="file" type="file" accept="video/*,.m4v,.srt" multiple />
     </header>
     <main>
       <section>
@@ -103,7 +103,7 @@
                 title="载入 SRT 字幕"
                 aria-label="载入或切换字幕"
               ></button>
-              <input type="file" id="subtitle" accept=".srt" hidden />
+              <input type="file" id="subtitle" accept=".srt" multiple hidden />
               <button
                 id="full"
                 data-icon="full"
@@ -115,9 +115,10 @@
         </div>
         <div class="toolbar">
           <div class="modes" aria-label="翻译方式">
-            <button data-mode="cover" data-icon="translate" aria-pressed="true">
-              中文覆盖
+            <button data-mode="hover" data-icon="translate" aria-pressed="true">
+              悬停翻译
             </button>
+            <button data-mode="cover" aria-pressed="false">中文覆盖</button>
             <button data-mode="note" data-icon="tag" aria-pressed="false">
               双语标注
             </button>
@@ -132,7 +133,7 @@
         <div class="foot">
           <span id="status" role="status">等待打开视频</span>
           <div class="spacer"></div>
-          <span class="hint">按住 <kbd>Shift</kbd> 查看原画</span>
+          <span class="hint">移到英文上看中文 · <kbd>Shift</kbd> 原画</span>
         </div>
       </section>
       <aside>

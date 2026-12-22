@@ -188,6 +188,7 @@ video,
   pointer-events: none;
 }
 #caption {
+  z-index: 15;
   position: absolute;
   bottom: 3%;
   left: 50%;
@@ -444,8 +445,15 @@ nav button.active:not(#export) {
   padding: 2px 5px;
   z-index: 2;
 }
-.chip:hover {
+.chip.cover:hover,
+.chip.hover {
   opacity: 0;
+}
+.chip.hover:hover,
+.chip.hover:focus-visible,
+.chip.hover.focus {
+  opacity: 1;
+  z-index: 4;
 }
 .chip.focus {
   outline: 3px solid #2cd693;
@@ -611,4 +619,17 @@ main.wide {
 .chip.note.top:focus-visible::after {
   top: 100%;
   bottom: auto;
+}
+
+@media (max-width: 590px) {
+  .modes button {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .modes button svg {
+    display: none;
+  }
+  .modes {
+    flex-wrap: wrap;
+  }
 }

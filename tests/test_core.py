@@ -61,3 +61,26 @@ class RangeTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 byte_range(header, 100)
+
+
+class SubtitleTests(unittest.TestCase):
+    def test_only_srt_and_no_symlinks(self):
+        from server import subtitle_files
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
+        with TemporaryDirectory() as d:
+            folder = Path(d)
+            movie = folder / "slide.v1.mp4"
+            sub = movie.with_suffix(".zh.srt")
+            sub.touch()
+            library = folder / "library"
+            library.mkdir()
+            shared = library / "another.zh.srt"
+            shared.touch()
+            (library / "notes.txt").touch()
+            (library / "alias.srt").symlink_to(sub)
+            self.assertEqual(
+                set(subtitle_files(movie, library).values()), {sub, shared}
+            )
+            self.assertEqual(subtitle_files(None, library / "missing"), {})
