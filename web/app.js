@@ -1,0 +1,580 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const video = $("video"),
+  screenBox = $("#screen"),
+  layer = $("#layer"),
+  list = $("#list"),
+  title = $("#title");
+const paths = {
+  folder: "M3 19V5h7l2 3h9v11Z M3 11h18",
+  panel: "M3 4h18v16H3z M15 4v16",
+  play: "M6 4l13 8-13 8Z",
+  pause: "M7 4v16M17 4v16",
+  next: "M5 5l10 7-10 7zM19 5v14",
+  back: "M19 5L9 12l10 7zM5 5v14",
+  volume: "M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14",
+  mute: "M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6",
+  cc: "M2 5h20v14H2z M10 10H7v4h3M18 10h-3v4h3",
+  full: "M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5",
+  translate: "M2 5h12M8 2v3m3 0q-1 9-9 12M5 9q2 4 6 6m1 6 5-13 5 13m-8-4h6",
+  tag: "M3 3h9l10 10-9 9L3 12z M8 8h.01",
+  scan: "M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5m0-4h18",
+  star: "M12 2l3 6.6 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1z",
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+};
+function icon(el, key) {
+  el.querySelector("svg")?.remove();
+  el.insertAdjacentHTML(
+    "afterbegin",
+    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="' +
+      (key === "play" ? "currentColor" : "none") +
+      '" stroke="currentColor" stroke-width="' +
+      (key === "pause" ? 4 : 1.8) +
+      '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      paths[key] +
+      '"/></svg>',
+  );
+}
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((b) => icon(b, b.dataset.icon));
+const statusText = (t) => ($("#status").textContent = t);
+const savedJSON = (key, d) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? d;
+  } catch {
+    return d;
+  }
+};
+function persist(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch {
+    statusText("浏览器存储已满，请先导出笔记");
+  }
+}
+const fixes = new Map(savedJSON("sl-fixes", []));
+const translate = (b) => fixes.get(b.text) || b.zh;
+let mode = "cover",
+  tab = "read",
+  blocks = [],
+  marks = [],
+  stamp = 0,
+  key = "",
+  fileURL = "",
+  start = 0;
+let epoch = 0,
+  busy = false,
+  queued = false,
+  last = null,
+  cues = [],
+  captions = true;
+const format = (s) =>
+  new Date(Math.max(0, Math.floor(s || 0)) * 1000)
+    .toISOString()
+    .slice(s >= 3600 ? 11 : 14, 19);
+const small = document.createElement("canvas");
+small.width = 144;
+small.height = 81;
+const tiny = small.getContext("2d", { willReadFrequently: true });
+function fingerprint() {
+  tiny.drawImage(video, 0, 0, 144, 81);
+  return tiny.getImageData(0, 0, 144, 81).data;
+}
+function changed(a, b) {
+  if (!a || !b) return true;
+  let count = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (Math.abs(a[i + 1] - b[i + 1]) > 31) count++;
+  }
+  return count > 140;
+}
+function invalidate() {
+  epoch++;
+  last = null;
+  blocks = [];
+  layer.replaceChildren();
+  renderList();
+}
+function colors(ctx, b) {
+  const w = ctx.canvas.width,
+    h = ctx.canvas.height,
+    px = [];
+  for (let k = 0; k < 9; k++) {
+    for (const y of [b.y - 0.004, b.y + b.h + 0.004]) {
+      const x = Math.min(w - 1, Math.max(0, w * (b.x + (k * b.w) / 9)));
+      px.push(
+        ctx.getImageData(x, Math.min(h - 1, Math.max(0, h * y)), 1, 1).data,
+      );
+    }
+  }
+  const median = [0, 1, 2].map(
+    (i) => px.map((p) => p[i]).sort((a, b) => a - b)[9],
+  );
+  b.bg = "rgb(" + median.join(",") + ")";
+  b.fg =
+    median[0] * 0.3 + median[1] * 0.59 + median[2] * 0.11 > 145
+      ? "#161b22"
+      : "#f5f7fa";
+}
+async function scan(force = false) {
+  if (video.readyState < 2 || video.seeking || !video.videoWidth) return;
+  if (busy) {
+    if (force) queued = true;
+    return;
+  }
+  const sig = fingerprint();
+  if (!force && !changed(sig, last)) return;
+  if (last && changed(sig, last)) {
+    layer.replaceChildren();
+    blocks = [];
+    renderList();
+  }
+  busy = true;
+  const gen = epoch,
+    at = video.currentTime;
+  const frame = document.createElement("canvas");
+  frame.width = Math.min(
+    1920,
+    video.videoWidth,
+    Math.round((1920 * video.videoWidth) / video.videoHeight),
+  );
+  frame.height = Math.round(
+    (frame.width * video.videoHeight) / video.videoWidth,
+  );
+  const ctx = frame.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0, frame.width, frame.height);
+  statusText("正在本机识别并翻译…");
+  try {
+    const blob = await new Promise((resolve) =>
+      frame.toBlob(resolve, "image/jpeg", 0.94),
+    );
+    const res = await fetch("/scan", {
+      method: "POST",
+      body: blob,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) throw Error("scan");
+    const result = await res.json();
+    if (gen !== epoch) return;
+    if (
+      !video.paused &&
+      changed(sig, fingerprint()) &&
+      video.currentTime - at > 1.8
+    ) {
+      queued = true;
+      return;
+    }
+    result.forEach((b) => colors(ctx, b));
+    blocks = result;
+    stamp = at;
+    last = sig;
+    overlay();
+    renderList();
+    statusText(
+      blocks.length
+        ? "已翻译 " + blocks.length + " 处 · 点击右侧文字可修订"
+        : "未发现可翻译的英文，可暂停后重新识别",
+    );
+  } catch {
+    if (gen === epoch) statusText("识别失败，请检查本地服务并点「重新识别」");
+  } finally {
+    busy = false;
+    if (queued) {
+      queued = false;
+      setTimeout(() => scan(true), 80);
+    }
+  }
+}
+function overlay() {
+  layer.replaceChildren();
+  if (mode === "off" || !video.videoWidth) return;
+  const scale = Math.min(
+    screenBox.clientWidth / video.videoWidth,
+    screenBox.clientHeight / video.videoHeight,
+  );
+  const W = video.videoWidth * scale,
+    H = video.videoHeight * scale;
+  const ox = (screenBox.clientWidth - W) / 2,
+    oy = (screenBox.clientHeight - H) / 2;
+  blocks.forEach((b, i) => {
+    const e = document.createElement("button");
+    e.className = "chip " + mode;
+    e.title = b.text;
+    e.textContent = translate(b);
+    const left = Math.max(0, b.x * W - 2),
+      width = Math.min(W - left, b.w * W + 5);
+    let top = b.y * H - 1,
+      height = b.h * H + 3;
+    const note = mode === "note";
+    if (note) {
+      top = Math.min(H - 19, top + height - 2);
+      height = 18;
+      e.textContent = String(i + 1);
+      e.dataset.zh = translate(b);
+      e.classList.toggle("right", b.x > 0.62);
+      e.classList.toggle("top", b.y < 0.2);
+      e.title = b.text + " · " + translate(b);
+      e.setAttribute("aria-label", e.title);
+    } else {
+      e.style.background = b.bg;
+      e.style.color = b.fg;
+    }
+    Object.assign(e.style, {
+      left: ox + left + "px",
+      top: oy + top + "px",
+      width: note ? "auto" : width + "px",
+      height: height + "px",
+    });
+    let size = note ? 11 : Math.max(8, Math.round(b.line * H * 0.91));
+    e.style.fontSize = size + "px";
+    layer.append(e);
+    if (!note)
+      while (
+        size > 7 &&
+        (e.scrollHeight > height + 1 || e.scrollWidth > width + 1)
+      )
+        e.style.fontSize = --size + "px";
+    e.onclick = (ev) => {
+      ev.stopPropagation();
+      focusLine(i);
+    };
+  });
+}
+function focusLine(i) {
+  $("main").classList.remove("wide");
+  tab = "read";
+  renderList();
+  const row = list.children[i];
+  row?.scrollIntoView({ block: "nearest" });
+  row?.classList.add("focus");
+}
+new ResizeObserver(overlay).observe(screenBox);
+function markIndex() {
+  return marks.findIndex((m) => Math.abs(m.at - stamp) < 1);
+}
+function renderList() {
+  list.replaceChildren();
+  $("#count").textContent = marks.length;
+  $("#save").classList.toggle("on", markIndex() >= 0);
+  $("#save").disabled = !blocks.length;
+  $("#read").classList.toggle("active", tab === "read");
+  $("#saved").classList.toggle("active", tab === "saved");
+  const items = tab === "read" ? blocks : marks;
+  if (!items.length) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent =
+      tab === "saved"
+        ? "收藏当前画面，随时跳转复习"
+        : key
+          ? "等待识别画面中的英文"
+          : "打开视频后，这里会显示中英对照";
+    list.append(p);
+    return;
+  }
+  items.forEach((b, i) => {
+    const div = document.createElement("div");
+    div.className = "item";
+    div.tabIndex = 0;
+    div.role = "button";
+    const a = document.createElement("b"),
+      s = document.createElement("small");
+    if (tab === "read") {
+      a.textContent = (mode === "note" ? i + 1 + " · " : "") + translate(b);
+      s.textContent = b.text;
+      div.title = "点击修订翻译";
+      div.onclick = () => edit(b);
+      div.onmouseenter = () => layer.children[i]?.classList.add("focus");
+      div.onmouseleave = () => layer.children[i]?.classList.remove("focus");
+    } else {
+      const tm = document.createElement("time");
+      tm.textContent = format(b.at) + "  ";
+      div.append(tm);
+      a.textContent = b.label || translate(b.lines[0]);
+      s.textContent = b.lines.length + " 条译文 · 点击跳转";
+      div.onclick = () => {
+        video.pause();
+        video.currentTime = b.at;
+        tab = "read";
+        renderList();
+      };
+      const remove = document.createElement("button");
+      remove.textContent = "移除";
+      remove.className = "remove";
+      remove.onclick = (ev) => {
+        ev.stopPropagation();
+        marks.splice(i, 1);
+        persist(key, marks);
+        renderList();
+      };
+      div.append(remove);
+    }
+    div.onkeydown = (e) => {
+      if (e.target === div && e.key === "Enter") div.click();
+    };
+    div.append(a, s);
+    list.append(div);
+  });
+}
+function edit(b) {
+  video.pause();
+  const dlg = $("#edit"),
+    field = $("textarea");
+  $("#original").textContent = b.text;
+  field.value = translate(b);
+  dlg.returnValue = "cancel";
+  dlg.onclose = () => {
+    if (dlg.returnValue === "ok" && field.value.trim())
+      fixes.set(b.text, field.value.trim());
+    else if (dlg.returnValue === "reset") fixes.delete(b.text);
+    else return;
+    persist("sl-fixes", [...fixes]);
+    overlay();
+    renderList();
+  };
+  dlg.showModal();
+  field.focus();
+}
+$("#save").onclick = () => {
+  if (!blocks.length) return;
+  const i = markIndex();
+  if (i >= 0) marks.splice(i, 1);
+  else
+    marks.push({
+      at: stamp,
+      label: translate(blocks.reduce((a, b) => (a.line > b.line ? a : b))),
+      lines: blocks.map(({ text, zh }) => ({ text, zh })),
+    });
+  marks.sort((a, b) => a.at - b.at);
+  persist(key, marks);
+  renderList();
+  statusText(i >= 0 ? "已取消收藏" : "已收藏 " + format(stamp) + " 的画面译文");
+};
+$("#read").onclick = () => {
+  tab = "read";
+  renderList();
+};
+$("#saved").onclick = () => {
+  tab = "saved";
+  renderList();
+};
+$("#export").onclick = () => {
+  const entries = tab === "saved" ? marks : [{ at: stamp, lines: blocks }];
+  if (!entries.length || !entries[0].lines.length)
+    return statusText("暂无可导出的内容");
+  const txt = entries
+    .map(
+      (m) =>
+        "## " +
+        format(m.at) +
+        "\n\n" +
+        m.lines.map((b) => translate(b) + "\n\n> " + b.text).join("\n\n"),
+    )
+    .join("\n\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob(["# " + title.textContent + "\n\n" + txt], {
+      type: "text/markdown",
+    }),
+  );
+  a.download = title.textContent + ".md";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+function loadVideo(src, name, at = 0) {
+  if (fileURL) URL.revokeObjectURL(fileURL);
+  fileURL = src.startsWith("blob:") ? src : "";
+  start = at;
+  title.textContent = name.replace(/\.[^.]+$/, "");
+  document.title = title.textContent + " · 映译";
+  key = "";
+  tab = "read";
+  marks = [];
+  cues = [];
+  $("#caption").textContent = "";
+  $("#cc").classList.remove("on");
+  $("#blank").hidden = true;
+  invalidate();
+  statusText("正在载入视频…");
+  video.src = src;
+}
+function openFile(file) {
+  if (file) loadVideo(URL.createObjectURL(file), file.name);
+}
+$("#open").onclick = $("#pick").onclick = () => $("#file").click();
+$("#file").onchange = (e) => {
+  openFile(e.target.files[0]);
+  e.target.value = "";
+};
+document.ondragover = (e) => e.preventDefault();
+document.ondrop = (e) => {
+  e.preventDefault();
+  const files = [...e.dataTransfer.files];
+  const movie = files.find(
+    (f) => f.type.startsWith("video/") || /\.(mp4|m4v|mov|webm)$/i.test(f.name),
+  );
+  if (movie) openFile(movie);
+  const sub = files.find((f) => /\.srt$/i.test(f.name));
+  if (sub) loadSub(sub);
+};
+video.onloadedmetadata = () => {
+  key = "sl-notes:" + title.textContent + ":" + video.duration;
+  marks = savedJSON(key, []);
+  $("#seek").max = video.duration;
+  video.playbackRate = parseFloat($("#rate").value);
+  if (start > 0) video.currentTime = Math.min(start, video.duration);
+  renderList();
+  progress();
+};
+video.onloadeddata = () => scan();
+video.onerror = () => {
+  $("#blank").hidden = false;
+  statusText("当前浏览器无法播放，请换用 H.264 编码的 MP4");
+};
+video.onseeking = () => {
+  invalidate();
+  statusText("正在定位画面…");
+};
+video.onseeked = () => scan(true);
+video.onplay = () => icon($("#play"), "pause");
+video.onpause = () => {
+  icon($("#play"), "play");
+  scan();
+};
+function toggle() {
+  if (!video.src) return $("#file").click();
+  if (video.paused) video.play().catch(() => statusText("无法播放此视频"));
+  else video.pause();
+}
+$("#play").onclick = toggle;
+screenBox.onclick = (e) => {
+  if ($("#blank").hidden) toggle();
+};
+$("#seek").oninput = (e) => {
+  if (video.src) video.currentTime = Number(e.target.value);
+};
+function jump(delta) {
+  if (video.src)
+    video.currentTime = Math.max(
+      0,
+      Math.min(video.duration, video.currentTime + delta),
+    );
+}
+$("#next").onclick = () => jump(5);
+$("#back").onclick = () => jump(-5);
+$("#sound").onclick = () => {
+  video.muted = !video.muted;
+  icon($("#sound"), video.muted ? "mute" : "volume");
+};
+$("#rate").onchange = (e) => (video.playbackRate = parseFloat(e.target.value));
+$("#full").onclick = async () => {
+  const player = $("#player");
+  if (player.classList.contains("expanded")) {
+    player.classList.remove("expanded");
+    return;
+  }
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await player.requestFullscreen();
+  } catch {
+    if (!document.fullscreenElement) player.classList.add("expanded");
+  }
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") $("#player").classList.remove("expanded");
+});
+$("#panel").onclick = () => $("main").classList.toggle("wide");
+$("#again").onclick = () => scan(true);
+document.querySelectorAll("[data-mode]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      mode = b.dataset.mode;
+      document
+        .querySelectorAll("[data-mode]")
+        .forEach((el) => el.setAttribute("aria-pressed", String(el === b)));
+      overlay();
+      renderList();
+    }),
+);
+function progress() {
+  const now = video.currentTime;
+  $("#time").innerHTML =
+    format(now) + " <em>/ " + format(video.duration) + "</em>";
+  $("#seek").value = now;
+  $("#seek").style.setProperty(
+    "--pos",
+    100 * (now / video.duration || 0) + "%",
+  );
+  $("#caption").textContent = captions
+    ? cues.find((c) => now >= c.a && now < c.b)?.text || ""
+    : "";
+}
+video.ontimeupdate = progress;
+async function loadSub(file) {
+  const parse = (t) =>
+    t.split(":").reduce((n, s) => n * 60 + Number(s.replace(",", ".")), 0);
+  const txt = (await file.text()).replace(/\r/g, "");
+  cues = [
+    ...txt.matchAll(/([\d:.,]+) --> ([\d:.,]+).*\n([\s\S]*?)(?=\n\s*\n|$)/g),
+  ].map((m) => ({
+    a: parse(m[1]),
+    b: parse(m[2]),
+    text: m[3].replace(/<[^>]*>/g, ""),
+  }));
+  captions = true;
+  $("#cc").classList.toggle("on", !!cues.length);
+  progress();
+  statusText(
+    cues.length
+      ? "已加载 " + cues.length + " 条字幕"
+      : "无法解析，请使用 UTF-8 SRT 字幕",
+  );
+}
+$("#subtitle").onchange = (e) => {
+  if (e.target.files[0]) loadSub(e.target.files[0]);
+  e.target.value = "";
+};
+$("#cc").onclick = (e) => {
+  if (!cues.length || e.shiftKey) return $("#subtitle").click();
+  captions = !captions;
+  $("#cc").classList.toggle("on", captions);
+  progress();
+};
+document.addEventListener("click", (e) => {
+  if (e.detail && e.target.closest("button")) e.target.closest("button").blur();
+});
+document.onkeydown = (e) => {
+  if (
+    $("#edit").open ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.target.matches("select,textarea")
+  )
+    return;
+  if (e.key === "Shift") document.body.classList.add("peek");
+  if (e.code === "Space" && !e.target.matches("button")) {
+    e.preventDefault();
+    toggle();
+  }
+  if (e.target.matches("input")) return;
+  if (e.key === "ArrowLeft") jump(-5);
+  if (e.key === "ArrowRight") jump(5);
+  if (e.key.toLowerCase() === "f") $("#full").click();
+  if (e.key.toLowerCase() === "r") scan(true);
+};
+window.onblur = () => document.body.classList.remove("peek");
+document.onkeyup = (e) => {
+  if (e.key === "Shift") document.body.classList.remove("peek");
+};
+setInterval(() => {
+  if (!video.paused && !document.hidden) scan();
+}, 850);
+renderList();
+fetch("/config")
+  .then((r) => r.json())
+  .then((c) => {
+    if (c.src && !video.src) loadVideo(c.src, c.name, c.at);
+  })
+  .catch(() => statusText("请重新启动本地服务"));

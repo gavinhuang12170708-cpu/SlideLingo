@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>映译 · SlideLingo</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 36 36"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            fill="currentColor"
+            d="M3 6a3 3 0 0 1 3-3h24a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3h-7l-9 7v-7H6a3 3 0 0 1-3-3z"
+          />
+          <path fill="#101718" d="M10 9h3v12h-3zm6 0 11 6-11 6z" /></svg
+        >映译<span>SlideLingo</span>
+      </div>
+      <div class="spacer"></div>
+      <span id="local"><i></i> 本机处理</span>
+      <button id="open" class="primary" data-icon="folder">打开视频</button>
+      <input hidden id="file" type="file" accept="video/*,.m4v" />
+    </header>
+    <main>
+      <section>
+        <div class="heading">
+          <h1 id="title">视频工作台</h1>
+          <button
+            data-icon="panel"
+            id="panel"
+            title="显示或隐藏侧栏"
+            aria-label="显示或隐藏侧栏"
+          ></button>
+        </div>
+        <div id="player">
+          <div id="screen">
+            <video playsinline preload="auto"></video>
+            <div id="layer"></div>
+            <div id="caption"></div>
+            <div id="blank">
+              <button data-icon="folder" id="pick">选择本地视频</button>
+              <p>或将视频拖到这里</p>
+              <small>MP4 · MOV · WebM</small>
+            </div>
+          </div>
+          <div class="controls">
+            <input
+              type="range"
+              id="seek"
+              min="0"
+              max="1"
+              step=".05"
+              value="0"
+              aria-label="播放进度"
+            />
+            <div class="row">
+              <button
+                id="play"
+                data-icon="play"
+                title="播放或暂停（空格）"
+                aria-label="播放或暂停"
+              ></button>
+              <button
+                id="back"
+                data-icon="back"
+                title="后退 5 秒"
+                aria-label="后退 5 秒"
+              ></button>
+              <button
+                id="next"
+                data-icon="next"
+                title="前进 5 秒"
+                aria-label="前进 5 秒"
+              ></button>
+              <span id="time">00:00 <em>/ 00:00</em></span>
+              <div class="spacer"></div>
+              <button
+                id="sound"
+                data-icon="volume"
+                title="静音"
+                aria-label="静音"
+              ></button>
+              <select id="rate" aria-label="播放速度">
+                <option>0.5×</option>
+                <option>0.75×</option>
+                <option selected>1×</option>
+                <option>1.25×</option>
+                <option>1.5×</option>
+                <option>2×</option>
+              </select>
+              <button
+                id="cc"
+                data-icon="cc"
+                title="载入 SRT 字幕"
+                aria-label="载入或切换字幕"
+              ></button>
+              <input type="file" id="subtitle" accept=".srt" hidden />
+              <button
+                id="full"
+                data-icon="full"
+                title="全屏（F）"
+                aria-label="全屏"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="modes" aria-label="翻译方式">
+            <button data-mode="cover" data-icon="translate" aria-pressed="true">
+              中文覆盖
+            </button>
+            <button data-mode="note" data-icon="tag" aria-pressed="false">
+              双语标注
+            </button>
+            <button data-mode="off" aria-pressed="false">原画</button>
+          </div>
+          <div class="spacer"></div>
+          <button id="again" data-icon="scan" title="重新识别（R）">
+            重新识别
+          </button>
+          <button id="save" data-icon="star">收藏此页</button>
+        </div>
+        <div class="foot">
+          <span id="status" role="status">等待打开视频</span>
+          <div class="spacer"></div>
+          <span class="hint">按住 <kbd>Shift</kbd> 查看原画</span>
+        </div>
+      </section>
+      <aside>
+        <nav>
+          <button id="read" class="active">画面译文</button
+          ><button id="saved">收藏 <span id="count">0</span></button>
+          <div class="spacer"></div>
+          <button
+            id="export"
+            data-icon="download"
+            title="导出 Markdown 笔记"
+            aria-label="导出笔记"
+          ></button>
+        </nav>
+        <div id="list"></div>
+      </aside>
+    </main>
+    <dialog id="edit">
+      <form method="dialog">
+        <h2>修订译文</h2>
+        <p id="original"></p>
+        <textarea rows="4" maxlength="500" aria-label="中文译文"></textarea
+        ><small>修订仅保存在此浏览器，遇到相同原文时自动应用。</small>
+        <div class="row">
+          <button value="reset">恢复自动翻译</button>
+          <div class="spacer"></div>
+          <button value="cancel">取消</button
+          ><button class="primary" value="ok">保存</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

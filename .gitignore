@@ -1,0 +1,11 @@
+.local/
+.venv/
+__pycache__/
+.DS_Store
+*.sqlite*
+*.mp4
+*.srt
+*.log
+node_modules/
+.env*
+.ruff_cache/

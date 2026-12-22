@@ -1,0 +1,10 @@
+{
+  "code summit": "Code Summit", "session": "会话", "code": "代码", "model": "模型",
+  "before": "之前", "after": "之后", "a skill": "一项技能", "skill": "技能",
+  "agent": "智能体", "agents": "智能体", "skills": "技能", "overview": "概览",
+  "introduction": "简介", "conclusion": "结论", "key takeaways": "要点回顾",
+  "test-driven-development": "测试驱动开发", "red, green, refactor": "先失败，再通过，然后重构",
+  "grilling": "深入追问", "on demand": "按需读取", "read on demand": "按需读取",
+  "code review": "代码审查", "context engineering": "上下文工程",
+  "prompt engineering": "提示词工程", "thank you": "谢谢", "questions?": "有问题吗？"
+}
