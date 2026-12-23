@@ -1,0 +1,83 @@
+header a {
+  color: var(--mint);
+  font-size: 14px;
+  text-decoration: none;
+}
+header a:hover {
+  text-decoration: underline;
+}
+#guidebar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 0;
+  line-height: 1.55;
+  font-size: 14px;
+  color: #b9d8d1;
+  flex-wrap: wrap;
+}
+#tip {
+  flex: 1;
+  min-width: 190px;
+}
+#sample {
+  background: #242b2d;
+}
+#enable {
+  background: var(--mint);
+  color: #0b201a;
+}
+.chip.hover:focus {
+  opacity: 1;
+  z-index: 4;
+}
+@media (max-width: 790px) {
+  header a,
+  #local {
+    display: none;
+  }
+  header {
+    gap: 7px;
+  }
+}
+@media (max-width: 420px) {
+  .brand {
+    gap: 3px;
+  }
+  .brand svg {
+    width: 25px;
+  }
+  #open svg {
+    display: none;
+  }
+}
+@media (max-width: 590px) {
+  #tip {
+    font-size: 13px;
+  }
+  #guidebar button {
+    height: 32px;
+    font-size: 13px;
+  }
+}
+@media (hover: none) {
+  .chip.hover:hover:not(.tap) {
+    opacity: 0;
+  }
+  .chip.hover.tap {
+    opacity: 1;
+    z-index: 4;
+  }
+}
+@media (min-width: 901px) {
+  main {
+    max-width: min(1740px, calc(180vh + 26vw - 500px));
+    padding-top: 14px;
+  }
+  header {
+    height: 64px;
+  }
+  .heading {
+    height: 36px;
+  }
+}

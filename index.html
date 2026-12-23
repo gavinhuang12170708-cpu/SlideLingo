@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>映译 · SlideLingo</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="links.js"></script>
+    <link rel="stylesheet" href="site.css">
+<script defer src="ocr/tesseract.min.js"></script>
+<script defer src="data.js"></script>
+<script defer src="site.js"></script>
+<script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 36 36"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            fill="currentColor"
+            d="M3 6a3 3 0 0 1 3-3h24a3 3 0 0 1 3 3v18a3 3 0 0 1-3 3h-7l-9 7v-7H6a3 3 0 0 1-3-3z"
+          />
+          <path fill="#101718" d="M10 9h3v12h-3zm6 0 11 6-11 6z" /></svg
+        >映译<span>SlideLingo</span>
+      </div>
+      <div class="spacer"></div>
+      <span id="local"><i></i> 网页体验版</span>
+<a href="https://github.com/gavinhuang12170708-cpu/SlideLingo">GitHub ↗</a>
+      <button id="link" data-icon="link">打开链接</button>
+      <button id="open" class="primary" data-icon="folder">打开视频</button>
+      <input hidden id="file" type="file" accept="video/*,.m4v,.srt" multiple />
+    </header>
+    <main>
+      <section>
+        <div class="heading">
+          <h1 id="title">视频工作台</h1>
+          <button
+            data-icon="panel"
+            id="panel"
+            title="显示或隐藏侧栏"
+            aria-label="显示或隐藏侧栏"
+          ></button>
+        </div>
+        <div id="player">
+          <div id="screen">
+            <iframe
+              hidden
+              id="embed"
+              allow="fullscreen; picture-in-picture; encrypted-media"
+              allowfullscreen
+              title="YouTube 官方播放器"
+              referrerpolicy="strict-origin-when-cross-origin"
+            ></iframe>
+            <video playsinline preload="auto"></video>
+            <div id="layer"></div>
+            <div id="caption"></div>
+            <div id="sitePrompt" hidden>
+              <button id="shareSite" class="primary">选择视频标签页</button>
+              <p>在原站播放视频后，回来选择对应标签页。</p>
+              <small>仅识别所选标签页的画面，不采集音频。</small>
+            </div>
+            <div id="blank">
+              <button data-icon="folder" id="pick">选择本地视频</button>
+              <p>或将视频拖到这里</p>
+              <small>MP4 · MOV · WebM</small>
+            </div>
+          </div>
+          <div class="controls">
+            <input
+              type="range"
+              id="seek"
+              min="0"
+              max="1"
+              step=".05"
+              value="0"
+              aria-label="播放进度"
+            />
+            <div class="row">
+              <button
+                id="play"
+                data-icon="play"
+                title="播放或暂停（空格）"
+                aria-label="播放或暂停"
+              ></button>
+              <button
+                id="back"
+                data-icon="back"
+                title="后退 5 秒"
+                aria-label="后退 5 秒"
+              ></button>
+              <button
+                id="next"
+                data-icon="next"
+                title="前进 5 秒"
+                aria-label="前进 5 秒"
+              ></button>
+              <span id="time">00:00 <em>/ 00:00</em></span>
+              <div class="spacer"></div>
+              <button
+                id="sound"
+                data-icon="volume"
+                title="静音"
+                aria-label="静音"
+              ></button>
+              <select id="rate" aria-label="播放速度">
+                <option>0.5×</option>
+                <option>0.75×</option>
+                <option selected>1×</option>
+                <option>1.25×</option>
+                <option>1.5×</option>
+                <option>2×</option>
+              </select>
+              <button
+                id="cc"
+                data-icon="cc"
+                title="载入 SRT 字幕"
+                aria-label="载入或切换字幕"
+              ></button>
+              <input type="file" id="subtitle" accept=".srt" multiple hidden />
+              <button
+                id="full"
+                data-icon="full"
+                title="全屏（F）"
+                aria-label="全屏"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="online" hidden>
+          <span id="onlineMsg"></span>
+          <div class="spacer"></div>
+          <a id="outside" target="_blank" rel="noopener noreferrer"
+            >原站播放 ↗</a
+          >
+          <button id="share">共享视频标签页</button>
+          <button id="stop" hidden>停止共享</button>
+        </div>
+        <div id="guidebar"><span id="tip" role="status"></span>
+<button hidden id="enable">启用本地翻译</button><button hidden id="sample">示例课</button></div>
+<div class="toolbar">
+          <div class="modes" aria-label="翻译方式">
+            <button data-mode="hover" data-icon="translate" aria-pressed="true">
+              悬停翻译
+            </button>
+            <button data-mode="cover" aria-pressed="false">中文覆盖</button>
+            <button data-mode="note" data-icon="tag" aria-pressed="false">
+              双语标注
+            </button>
+            <button data-mode="off" aria-pressed="false">原画</button>
+          </div>
+          <div class="spacer"></div>
+          <button id="again" data-icon="scan" title="重新识别（R）">
+            重新识别
+          </button>
+          <button id="save" data-icon="star">收藏此页</button>
+        </div>
+        <div class="foot">
+          <span id="status" role="status">等待打开视频</span>
+          <div class="spacer"></div>
+          <span class="hint">移到英文上看中文 · <kbd>Shift</kbd> 原画</span>
+        </div>
+      </section>
+      <aside>
+        <nav>
+          <button id="read" class="active">画面译文</button
+          ><button id="saved">收藏 <span id="count">0</span></button>
+          <div class="spacer"></div>
+          <button
+            id="export"
+            data-icon="download"
+            title="导出 Markdown 笔记"
+            aria-label="导出笔记"
+          ></button>
+        </nav>
+        <div id="list"></div>
+      </aside>
+    </main>
+    <dialog id="links">
+      <form id="linkForm">
+        <h2>打开视频链接</h2>
+        <input
+          type="url"
+          id="url"
+          aria-label="视频链接"
+          placeholder="粘贴 YouTube、爱奇艺或视频直链"
+          autocomplete="off"
+          required
+        />
+        <label id="directOption"
+          ><input type="checkbox" id="direct" />
+          将无扩展名的网址作为视频直链</label
+        >
+        <p id="guide" role="status">
+          支持允许跨域的 HTTPS
+          视频直链。视频网站可在原站播放并共享对应标签页，翻译画面中的英文。
+        </p>
+        <div class="row">
+          <button type="button" id="cancelLink">取消</button>
+          <div class="spacer"></div>
+          <button type="button" id="shareNow">共享已有标签页</button
+          ><button class="primary" id="go">打开</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="edit">
+      <form method="dialog">
+        <h2>修订译文</h2>
+        <p id="original"></p>
+        <textarea rows="4" maxlength="500" aria-label="中文译文"></textarea
+        ><small>修订仅保存在此浏览器，遇到相同原文时自动应用。</small>
+        <div class="row">
+          <button value="reset">恢复自动翻译</button>
+          <div class="spacer"></div>
+          <button value="cancel">取消</button
+          ><button class="primary" value="ok">保存</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
