@@ -1,44 +1,92 @@
-# 映译 · SlideLingo
+<h1 align="center">映译 · SlideLingo</h1>
 
-观看本地英文课程时，直接在幻灯片上看中文。默认保留英文，指针移到文字上时显示中文，也可切换中文覆盖、编号标注和原画，右侧保留中英对照。原视频保持不变。
+<p align="center">
+  <strong>看英文技术视频时，鼠标移到 PPT 上就能看到中文。</strong><br>
+  Hover over English slides in a video to read them in Chinese.
+</p>
 
-Local English-to-Chinese slide translation for macOS. Apple Vision reads video frames and a local translation model renders Chinese overlays. No API key or cloud account needed.
+<p align="center">
+  <a href="#快速启动">快速启动</a>　·　<a href="#使用指南">使用指南</a>　·　<a href="#在线视频">在线视频</a>　·　<a href="#本地数据">隐私与数据</a>
+</p>
 
-## 启动
+![映译真实录屏：指针移到英文标题上，中文在原位出现；移开恢复英文，点击「中文覆盖」翻译整页幻灯片。](docs/slidelingo.gif)
 
-首版面向 Apple Silicon Mac，已在 macOS 26 和 Chrome 上验证。需要 Xcode Command Line Tools 和 [uv](https://docs.astral.sh/uv/)。可在终端安装缺少的依赖。
+<p align="center">
+  <sub>真实录屏 · 悬停看译文 → 移开看原文 → 一键翻译整页</sub>
+</p>
+
+字幕翻译了讲者说的话，屏幕上的图表和要点却还是英文。**映译**会识别视频画面里的英文，把中文显示在原来的位置。你可以边看边查，不用暂停、截图、切到翻译软件。
+
+适用于 **Apple Silicon Mac**。文字识别和翻译都在本机完成，无需 API Key。首次安装后，播放本地视频可以完全离线。
+
+## 快速启动
+
+需要 [uv](https://docs.astral.sh/uv/) 和 Xcode Command Line Tools。已在 macOS 26 和 Chrome 上验证。
+
+<details>
+<summary>第一次用？展开查看依赖安装命令</summary>
+
+如果还没有安装命令行工具，在终端运行以下命令并完成系统提示的安装。
 
 ```bash
 xcode-select --install
-# 已使用 Homebrew 的用户可执行以下命令安装 uv
+```
+
+使用 Homebrew 的用户可以这样安装 uv。
+
+```bash
 brew install uv
 ```
 
-在项目根目录执行以下命令，或者双击 **start.command**。
+</details>
 
 ```bash
+git clone https://github.com/gavinhuang12170708-cpu/SlideLingo.git
+cd SlideLingo
 ./start.command
 ```
 
-首次运行需联网下载 Python 3.12、锁定的依赖和约 151 MiB 的模型文件，并在本机编译 Swift 识别工具。模型逐个校验 SHA-256。浏览器会打开 http://127.0.0.1:8765 。保留终端窗口，按 Control-C 关闭服务。依赖和模型就绪后可离线运行。端口占用时用 `./start.command --port 8877`。
+也可以[下载源码 ZIP](https://github.com/gavinhuang12170708-cpu/SlideLingo/archive/refs/heads/main.zip)，解压后双击 `start.command`。
 
-## 看一节课
+首次启动会联网下载 Python 3.12、锁定版本的依赖和约 151 MiB 的模型文件，逐个校验 SHA-256，并在本机编译 Swift 识别工具。
 
-1. 打开视频，或把 Finder 中的文件拖到页面。NAS 需先挂载到 Finder。优先使用 H.264 + AAC 的 MP4，其他编码取决于浏览器。也可以点击「打开链接」。
-2. 默认悬停翻译模式只显示指针所在文字块的中文，移开恢复英文。中文覆盖模式中，将指针移到中文上可查看原文，按住 Shift 临时显示整页原画。想保留英文排版时切到双语标注，悬停看中文，点击编号定位右侧译文。
-3. 点击右侧条目修订机器翻译，修订会用于此浏览器下相同的英文。收藏此页可保存时间点和译文，点收藏列表中的条目跳转。右上角下载按钮导出当前页或全部收藏的 Markdown。
-4. 讲者字幕自动优先匹配同名中文 SRT，例如 `课程.zh.srt`、`课程.zh-CN.srt`、`课程.chs.srt`，再尝试 `课程.srt` 和 `课程.en.srt`。可在启动前把 SRT 放进项目的 `.local/subtitles/`，也可将视频与字幕一起拖入或多选。单独从浏览器选择视频时，浏览器无法读取未授权的同目录文件。用 `--video` 启动时，服务也会查找该视频旁边的同名字幕。
-5. 手动更换时，拖入 UTF-8 SRT 或点 CC 导入。再次点 CC 切换显示，Shift + 点 CC 可更换文件。语音转录和配音不在当前版本内。
+浏览器打开 [本地播放器](http://127.0.0.1:8765) 后，拖入一个视频，等英文幻灯片出现，再把鼠标移到标题上。使用时请保留终端窗口，按 `Control + C` 停止服务。端口被占用时可运行 `./start.command --port 8877`。
 
-空格播放或暂停，左右键跳转五秒，F 全屏，R 重新取样。暂停时也可识别。
+## 使用指南
 
-可指定一个本地视频和起始秒数，便于复习。默认不开启视频文件服务，只有此模式才会在回环地址提供选中的视频。
+点击「打开视频」或从 Finder 拖入文件。推荐使用 H.264 + AAC 的 MP4，其他编码取决于浏览器。NAS 上的视频需先挂载到 Finder。
+
+| 想做什么 | 怎么操作 |
+| --- | --- |
+| 只查一句 | 默认使用「悬停翻译」。移到文字块上看中文，移开恢复英文。 |
+| 看懂整页 | 选择「中文覆盖」。悬停看对应英文，按住 `Shift` 临时查看原画。 |
+| 保留图表排版 | 选择「双语标注」。悬停编号看中文，点击编号定位右侧译文。 |
+| 修正专业术语 | 点击右侧译文修改。浏览器会把修订应用到相同的英文文字块。 |
+| 回看重点 | 点击「收藏此页」保存时间点和译文。在「收藏」列表点击条目，跳回对应位置。 |
+| 导出笔记 | 用右上角的下载按钮将当前页或全部收藏导出为 Markdown。 |
+
+**快捷键**　`空格` 播放或暂停　·　`←` / `→` 跳转 5 秒　·　`F` 全屏　·　`R` 重新识别
+
+### 讲者字幕
+
+映译翻译画面中的文字。要同时显示讲者说的话，请提供 UTF-8 格式的 SRT 字幕，当前版本不含语音转录和配音。
+
+- **一起拖入**视频和字幕，或在文件选择器中同时选中它们。只选择视频时，浏览器无法读取同目录的其他文件。
+- **自动匹配**时，播放器优先查找 `课程.zh.srt`、`课程.zh-CN.srt`、`课程.chs.srt` 等同名中文字幕，再尝试 `课程.srt` 和 `课程.en.srt`。常用字幕可在启动前放进 `.local/subtitles/`。
+- **手动更换**时，点击 `CC` 导入或切换显示，按住 `Shift` 点击 `CC` 更换文件。
+
+<details>
+<summary>从指定时间开始播放，并自动查找视频旁的字幕</summary>
 
 ```bash
 ./start.command --video "/path/to/lecture.mp4" --at 25
 ```
 
-## 在线链接和标签页
+此例从第 25 秒开始播放。只有指定 `--video` 时，本机服务才会通过回环地址提供所选视频，并查找旁边的同名字幕。
+
+</details>
+
+## 在线视频
 
 在播放器按 Command-V 粘贴 HTTPS 链接，或使用「打开链接」。确认后浏览器才会访问目标网站。在线模式需要联网，视频站点会按自己的规则处理浏览器请求。
 
