@@ -23,6 +23,43 @@ window.slideSite = (() => {
     return w;
   }
 
+  // Isolate red lettering that grayscale segmentation loses on busy slides.
+  async function readLines(engine, frame) {
+    const read = async canvas => {
+      const { data } = await engine.recognize(canvas, {}, { blocks: true });
+      return (data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines));
+    };
+    const lines = await read(frame);
+    const { width, height } = frame;
+    const pixels = frame.getContext("2d").getImageData(0, 0, width, height);
+    const a = pixels.data;
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const red = a[i] - Math.max(a[i+1], a[i+2]) > 65 && a[i+1] < 150;
+      if (red) count++;
+      a[i] = a[i+1] = a[i+2] = red ? 0 : 255;
+    }
+    if (count < width * height * 0.0005 || count > width * height * 0.12)
+      return lines;
+    const mask = document.createElement("canvas");
+    mask.width = width;
+    mask.height = height;
+    mask.getContext("2d").putImageData(pixels, 0, 0);
+    for (const extra of await read(mask)) {
+      if (extra.confidence < 75 || !/[a-z]{2}/i.test(extra.text)) continue;
+      const box = extra.bbox;
+      const match = lines.findIndex(({ bbox: b }) => {
+        const dx = Math.min(b.x1, box.x1) - Math.max(b.x0, box.x0);
+        const dy = Math.min(b.y1, box.y1) - Math.max(b.y0, box.y0);
+        return dx > 0 && dy > 0 &&
+          dx * dy > 0.5 * (box.x1-box.x0) * (box.y1-box.y0);
+      });
+      if (match < 0) lines.push(extra);
+      else if (lines[match].confidence < extra.confidence) lines[match] = extra;
+    }
+    return lines.sort((a,b) => a.bbox.y0 - b.bbox.y0);
+  }
+
   async function recognize(frame) {
     if (demo()) {
       pageNo = page();
@@ -35,10 +72,7 @@ window.slideSite = (() => {
         throw err;
       });
     const engine = await worker;
-    const { data } = await engine.recognize(frame, {}, { blocks: true });
-    const lines = (data.blocks || []).flatMap((b) =>
-      b.paragraphs.flatMap((p) => p.lines),
-    );
+    const lines = await readLines(engine, frame);
     const result = [];
     for (const { text: raw, bbox, confidence } of lines) {
       const text = raw.trim();
@@ -115,6 +149,16 @@ window.slideSite = (() => {
       }
     };
     video.addEventListener("loadstart", controls);
+    video.addEventListener("loadeddata", async () => {
+      controls();
+      if (demo() || translator || creating || !window.Translator) return;
+      try {
+        if (await Translator.availability(options) === "available" &&
+            !demo() && !creating && !translator) $("#enable").click();
+      } catch {
+        // Keep manual activation available on browsers without availability().
+      }
+    });
     video.addEventListener("timeupdate", () => {
       if (demo() && page() !== pageNo && !busy) scan(true);
     });
